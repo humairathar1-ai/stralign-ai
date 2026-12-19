@@ -11,35 +11,76 @@ st.set_page_config(
     page_title="StratAlign AI | Strategy Execution Auditor",
     page_icon="🧭",
     layout="wide",
-    initial_sidebar_state="collapsed"  # cleaner on mobile; quick controls in main area
+    initial_sidebar_state="collapsed"
 )
 
 st.markdown("""
 <style>
-    /* Mobile-first compact enterprise UI */
-    .block-container { padding-top: 0.8rem; padding-bottom: 2rem; max-width: 1250px; }
+    /* Fix: prevent hero banner from clipping under Streamlit top header */
+    header[data-testid="stHeader"] {
+        background: rgba(255, 255, 255, 0.90) !important;
+        backdrop-filter: blur(6px);
+        height: 48px !important;
+    }
+
+    .block-container {
+        padding-top: 4.2rem !important;
+        padding-bottom: 2rem !important;
+        max-width: 1250px;
+    }
+
     @media (max-width: 768px) {
-        .block-container { padding-left: 0.7rem !important; padding-right: 0.7rem !important; padding-top: 0.5rem !important; }
-        .hero-box { padding: 16px 16px !important; margin-bottom: 10px !important; }
-        .hero-title { font-size: 1.45rem !important; }
-        .hero-sub { font-size: 0.84rem !important; margin-bottom: 8px !important; }
-        .pill { font-size: 0.68rem !important; padding: 3px 8px !important; margin-bottom: 4px !important; }
+        .block-container {
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            padding-top: 4.0rem !important;
+        }
+        .hero-box {
+            padding: 16px 16px !important;
+            margin-top: 8px !important;
+            margin-bottom: 10px !important;
+        }
+        .hero-title {
+            font-size: 1.45rem !important;
+            line-height: 1.25 !important;
+            padding-top: 4px !important;
+        }
+        .hero-sub {
+            font-size: 0.84rem !important;
+            margin-bottom: 8px !important;
+        }
+        .pill {
+            font-size: 0.68rem !important;
+            padding: 3px 8px !important;
+            margin-bottom: 4px !important;
+        }
         .kpi-card { padding: 11px 12px !important; border-radius: 11px !important; }
         .kpi-label { font-size: 0.68rem !important; }
         .kpi-value { font-size: 1.45rem !important; margin: 2px 0 !important; }
-        .info-card, .warn-card, .success-card { padding: 11px 13px !important; font-size: 0.86rem !important; }
+        .info-card, .warn-card, .success-card, .trend-card {
+            padding: 11px 13px !important;
+            font-size: 0.86rem !important;
+        }
     }
 
     .hero-box {
         background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
-        padding: 20px 24px;
+        padding: 22px 24px;
         border-radius: 14px;
         color: white;
         margin-bottom: 14px;
         box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+        overflow: visible;
     }
-    .hero-title { font-size: 2rem; font-weight: 800; margin: 0; letter-spacing: -0.4px; }
-    .hero-sub { font-size: 0.94rem; opacity: 0.93; margin: 4px 0 10px 0; }
+    .hero-title {
+        font-size: 2rem;
+        font-weight: 800;
+        margin: 0;
+        padding-top: 2px;
+        line-height: 1.2;
+        letter-spacing: -0.4px;
+    }
+    .hero-sub { font-size: 0.94rem; opacity: 0.93; margin: 6px 0 10px 0; }
     .pill {
         display: inline-block;
         background: rgba(255,255,255,0.15);
@@ -52,7 +93,6 @@ st.markdown("""
         margin-bottom: 4px;
     }
 
-    /* 2x2 KPI grid that stays compact on mobile */
     .kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -115,7 +155,6 @@ st.markdown("""
         color: #0c4a6e;
     }
 
-    /* 2x2 Matrix */
     .matrix-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
     .matrix-cell {
         padding: 11px;
@@ -134,8 +173,6 @@ st.markdown("""
         box-shadow: 0 0 0 2px rgba(37,99,235,0.13);
     }
     .matrix-title { font-weight: 800; font-size: 0.84rem; margin-bottom: 2px; }
-
-    /* Hide sidebar collapse clutter on mobile hint */
     [data-testid="collapsedControl"] { display: block; }
 </style>
 """, unsafe_allow_html=True)
@@ -268,7 +305,6 @@ with st.expander("⚡ Quick Run & Case Selector (Tap here on mobile)", expanded=
     with qc2:
         deep_mode = st.toggle("🔍 Deep Trend Analysis", value=True, help="Adds 2025–2026 market trends, benchmarks, quantified impact, confidence level.")
     p = PRESETS[preset_choice]
-
     q_run = st.button("🚀 Run AI Strategy Boardroom", type="primary", use_container_width=True)
 
 # ---------------- SIDEBAR FULL DOCUMENTS ----------------
@@ -453,9 +489,7 @@ if "result" in st.session_state:
     conf = d.get("confidence_level", "Medium")
     gap = sv - ef
     actions = d.get("recommended_next_actions", [])
-    high_count = sum(1 for a in actions if str(a.get("priority","")).lower() == "high")
     killers = d.get("culture_execution", {}).get("execution_killers", [])
-    killer_count = len(killers) if isinstance(killers, list) else (1 if killers else 0)
 
     sv_color = "#22c55e" if sv >= 70 else ("#f59e0b" if sv >= 50 else "#ef4444")
     ef_color = "#22c55e" if ef >= 70 else ("#f59e0b" if ef >= 45 else "#ef4444")
@@ -465,7 +499,6 @@ if "result" in st.session_state:
 
     st.caption(f"**Profile:** `{st.session_state.get('case_name','Custom')}`  |  **Sector:** {st.session_state.get('sector_name','')}  |  **Generated:** {st.session_state.get('timestamp','')}")
 
-    # Compact 2x2 / 4-col KPI grid
     st.markdown(f"""
     <div class="kpi-grid">
         <div class="kpi-card">
@@ -491,7 +524,6 @@ if "result" in st.session_state:
     </div>
     """, unsafe_allow_html=True)
 
-    # Executive Snapshot (CEO 10-second view)
     snap = d.get("executive_snapshot", {})
     st.markdown(f"""
     <div class="info-card">
@@ -510,7 +542,6 @@ if "result" in st.session_state:
     </div>
     """, unsafe_allow_html=True)
 
-    # Trend Card + 2x2 Matrix
     c_left, c_right = st.columns([1.15, 1.0])
     with c_left:
         mt = d.get("market_trend_analysis", {})
@@ -554,14 +585,9 @@ if "result" in st.session_state:
 
     st.markdown("---")
 
-    # Detailed Tabs
     t1, t2, t3, t4, t5, t6 = st.tabs([
-        "📊 Portfolio",
-        "🌱 Innovation & Green",
-        "🏢 Culture & KM",
-        "📈 Control & Risk",
-        "🗺️ 30/90/180 Roadmap",
-        "✅ Actions & HITL"
+        "📊 Portfolio", "🌱 Innovation & Green", "🏢 Culture & KM",
+        "📈 Control & Risk", "🗺️ 30/90/180 Roadmap", "✅ Actions & HITL"
     ])
 
     p_data = d.get("portfolio_analysis", {})
