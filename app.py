@@ -1,51 +1,172 @@
 import streamlit as st
 import json
+import re
+from datetime import datetime
 from google import genai
 from google.genai import types
 
-st.set_page_config(page_title="StratAlign AI", layout="wide")
+st.set_page_config(
+    page_title="StratAlign AI | Strategy Execution Auditor",
+    page_icon="🧭",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-# --- CUSTOM CSS FOR MODERN UI ---
+# ---------------- CUSTOM ENTERPRISE CSS ----------------
 st.markdown("""
 <style>
-.main-title {
-    font-size: 2.4rem;
-    font-weight: 800;
-    background: linear-gradient(90deg, #1e3a8a, #2563eb, #0ea5e9);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin-bottom: 0px;
-}
-.sub-title {
-    color: #64748b;
-    font-size: 1rem;
-    margin-top: 0px;
-    margin-bottom: 1.5rem;
-}
-.badge {
-    display: inline-block;
-    padding: 8px 16px;
-    border-radius: 999px;
-    font-weight: 700;
-    font-size: 1rem;
-}
-.badge-red { background-color: #fee2e2; color: #b91c1c; border: 1px solid #f87171; }
-.badge-green { background-color: #dcfce7; color: #15803d; border: 1px solid #4ade80; }
-.badge-amber { background-color: #fef3c7; color: #b45309; border: 1px solid #fbbf24; }
-.card {
-    background-color: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 12px;
-}
+    .block-container { padding-top: 1.2rem; padding-bottom: 2rem; }
+    
+    /* Hero */
+    .hero-box {
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+        padding: 26px 30px;
+        border-radius: 16px;
+        color: white;
+        margin-bottom: 18px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+    .hero-title {
+        font-size: 2.2rem;
+        font-weight: 800;
+        margin: 0;
+        letter-spacing: -0.5px;
+    }
+    .hero-sub {
+        font-size: 0.98rem;
+        opacity: 0.92;
+        margin-top: 6px;
+        margin-bottom: 12px;
+    }
+    .pill {
+        display: inline-block;
+        background: rgba(255,255,255,0.16);
+        border: 1px solid rgba(255,255,255,0.35);
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin-right: 8px;
+    }
+
+    /* KPI Cards */
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px 20px;
+        box-shadow: 0 3px 10px rgba(15,23,42,0.04);
+        color: #0f172a;
+    }
+    .kpi-label {
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #64748b;
+    }
+    .kpi-value {
+        font-size: 2rem;
+        font-weight: 800;
+        margin: 4px 0;
+        color: #0f172a;
+    }
+    .progress-bg {
+        background: #e2e8f0;
+        height: 9px;
+        border-radius: 99px;
+        overflow: hidden;
+        margin-top: 8px;
+    }
+    .progress-fill {
+        height: 100%;
+        border-radius: 99px;
+    }
+
+    /* Diagnosis Badges */
+    .badge {
+        display: inline-block;
+        padding: 7px 15px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.92rem;
+    }
+    .badge-green { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-amber { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .badge-red   { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .badge-blue  { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .badge-gray  { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+
+    /* Info Cards */
+    .info-card {
+        background: #ffffff;
+        border-left: 5px solid #2563eb;
+        border-radius: 12px;
+        padding: 16px 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 8px rgba(15,23,42,0.05);
+        color: #0f172a;
+    }
+    .warn-card {
+        background: #fffbeb;
+        border-left: 5px solid #f59e0b;
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin-bottom: 12px;
+        color: #78350f;
+    }
+    .success-card {
+        background: #f0fdf4;
+        border-left: 5px solid #22c55e;
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin-bottom: 12px;
+        color: #14532d;
+    }
+
+    /* 2x2 Matrix */
+    .matrix-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 8px;
+    }
+    .matrix-cell {
+        padding: 16px;
+        border-radius: 12px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 0.86rem;
+        min-height: 95px;
+    }
+    .matrix-cell.active {
+        border: 2.5px solid #2563eb;
+        background: #eff6ff;
+        color: #1e3a8a;
+        font-weight: 700;
+        box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
+    }
+    .matrix-title { font-weight: 800; font-size: 0.95rem; margin-bottom: 4px; }
+
+    /* Action Card */
+    .action-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin-bottom: 10px;
+        color: #0f172a;
+    }
+    
+    /* Sidebar tweaks */
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid #e2e8f0;
+    }
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown('<div class="main-title">StratAlign AI</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">Multi-Agent Corporate Strategy & Cross-Functional Alignment Auditor with Human-in-the-Loop Governance</div>', unsafe_allow_html=True)
-
-# --- SAFE API KEY LOADING ---
+# ---------------- SAFE SECRETS ----------------
 api_key = ""
 try:
     api_key = st.secrets["GEMINI_API_KEY"]
@@ -53,9 +174,9 @@ except Exception:
     api_key = ""
 
 if not api_key:
-    api_key = st.sidebar.text_input("Enter Gemini API Key", type="password", help="Only needed if Streamlit Secrets are not configured.")
+    api_key = st.sidebar.text_input("🔑 Enter Gemini API Key", type="password")
 
-# --- PRESET CASES ---
+# ---------------- PRESET CASES ----------------
 PRESETS = {
     "PakTex Exports (Execution Failure Case)": {
         "strategy": """Company: PakTex Exports (Mid-sized Pakistani textile manufacturer)
@@ -133,66 +254,78 @@ Risk: Regulatory ban & currency risk unhedged."""
     }
 }
 
-st.sidebar.markdown("### 1. Select Preset or Customize")
+# ---------------- HERO HEADER ----------------
+st.markdown("""
+<div class="hero-box">
+    <div class="hero-title">🧭 StratAlign AI</div>
+    <div class="hero-sub">Multi-Agent Corporate Strategy, Culture & Execution Auditor — with Human-in-the-Loop Governance</div>
+    <div>
+        <span class="pill">⚡ Gemini Multi-Framework Engine</span>
+        <span class="pill">📊 BCG / GE / Porter / Schein / BSC</span>
+        <span class="pill">🛡️ Executive Approval Workflow</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+# ---------------- SIDEBAR ----------------
+st.sidebar.markdown("### 🏢 1. Load Case Profile")
 preset_choice = st.sidebar.selectbox(
-    "Load Example Profile",
+    "Select Preset Company",
     list(PRESETS.keys()),
-    help="Choose a ready-made case to test immediately, or edit the text boxes below."
+    help="Choose a built-in case or replace the text boxes below with any company's data."
 )
 p = PRESETS[preset_choice]
 
 st.sidebar.markdown("---")
-st.sidebar.markdown("### 2. Company Documents")
+st.sidebar.markdown("### 📄 2. Company Documents")
 
-with st.sidebar.expander("📌 What to put / What NOT to put", expanded=False):
+with st.sidebar.expander("📌 Input Guide (What to put / NOT put)", expanded=False):
     st.markdown("""
-    **Must Include (even brief bullets work):**
-    - Company name, Vision & Core Strategy (Cost, Differentiation, or Focus)
-    - 2–3 Business Units & Budget/Incentive rules (e.g., "70% bonus on domestic")
-    - 2–3 KPIs & 1 What-If question
+    **Must Include (short bullets are fine):**
+    - Company name, Vision & Core Strategy (Cost / Differentiation / Focus)
+    - 2–3 Business Units + rough budget or incentive %
+    - Culture style, KM/SOP risks, ESG claims, 2–3 KPIs, 1 What-If question
     
     **Optional:**
-    - Approximate % or PKR figures (rough estimates are fine)
+    - Approximate % or PKR figures
     
-    **DO NOT Put:**
+    **DO NOT Include:**
     - Passwords, API keys, CNIC/personal private data, or confidential real names.
     """)
 
 strategy_input = st.sidebar.text_area(
-    "Corporate Strategy & Market",
-    p["strategy"],
-    height=130,
-    help="Enter Company, Vision, Strategy type, Market/Opportunities, and Internal core strength."
+    "1. Corporate Strategy & Market",
+    p["strategy"], height=125,
+    help="Company, Vision, Competitive Strategy, Market/Opportunities, Internal strengths."
 )
 portfolio_input = st.sidebar.text_area(
-    "Portfolio & SBUs (Units + Budget)",
-    p["portfolio"],
-    height=130,
-    help="List 2-4 business units, their growth/share status, and how Finance/Marketing budget is allocated."
+    "2. Portfolio & SBUs",
+    p["portfolio"], height=125,
+    help="Business units, growth/share status, finance & marketing budget allocation."
 )
 hr_input = st.sidebar.text_area(
-    "HR, Culture, KM & Green",
-    p["hr"],
-    height=130,
-    help="List stated values, bonus/incentive rules, culture/leadership style, knowledge risks, and ESG claims."
+    "3. HR, Culture, KM & Green",
+    p["hr"], height=125,
+    help="Values, bonus/incentive rules, leadership style, culture type, SOP/KM risks, ESG claims."
 )
 bsc_input = st.sidebar.text_area(
-    "Balanced Scorecard & Risk",
-    p["bsc"],
-    height=120,
-    help="Financial, Customer, Internal Process, Learning/Growth KPIs, and major risks."
+    "4. Balanced Scorecard & Risk",
+    p["bsc"], height=115,
+    help="Financial, Customer, Internal Process, Learning & Growth KPIs, plus major risks."
 )
 what_if = st.sidebar.text_input(
-    "What-If Scenario",
+    "5. What-If Simulation Scenario",
     "Cut domestic retail budget by 15% and shift to export trade fairs",
-    help="Ask one management 'What if we...' question to simulate cross-functional impact."
+    help="Ask one 'What if we...' management decision to simulate cross-functional impact."
 )
 
-run_btn = st.sidebar.button("🚀 Run AI Strategy Boardroom", use_container_width=True)
+run_btn = st.sidebar.button("🚀 Run AI Strategy Boardroom", type="primary", use_container_width=True)
 
+# ---------------- GEMINI CALL ----------------
 def call_gemini(prompt):
     client = genai.Client(api_key=api_key)
     models = ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]
+    last_err = None
     for m in models:
         try:
             return client.models.generate_content(
@@ -200,9 +333,17 @@ def call_gemini(prompt):
                 contents=prompt,
                 config=types.GenerateContentConfig(response_mime_type="application/json")
             ).text
-        except Exception:
+        except Exception as e:
+            last_err = e
             continue
-    raise RuntimeError("No working Gemini model found for this API key.")
+    raise RuntimeError(f"No working Gemini model found. Last error: {last_err}")
+
+def safe_json_loads(raw_text):
+    raw_text = raw_text.strip()
+    raw_text = re.sub(r"^```json\s*", "", raw_text)
+    raw_text = re.sub(r"^```\s*", "", raw_text)
+    raw_text = re.sub(r"\s*```$", "", raw_text)
+    return json.loads(raw_text)
 
 MASTER_PROMPT = f"""
 You are the Chief Strategy Auditor evaluating a firm using corporate strategy frameworks.
@@ -233,13 +374,46 @@ if run_btn:
     elif not strategy_input.strip():
         st.warning("Please enter at least the Corporate Strategy before running.")
     else:
-        with st.spinner("Running Multi-Agent Strategy Boardroom..."):
+        with st.spinner("Running Multi-Agent Strategy Boardroom across corporate frameworks..."):
             try:
                 text = call_gemini(MASTER_PROMPT)
-                st.session_state["result"] = json.loads(text)
+                st.session_state["result"] = safe_json_loads(text)
+                st.session_state["timestamp"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+                st.session_state["case_name"] = preset_choice
             except Exception as e:
                 st.error(f"Error: {e}")
 
+# ---------------- EMPTY STATE BEFORE RUN ----------------
+if "result" not in st.session_state:
+    st.markdown("### Welcome to the AI Strategy Boardroom")
+    st.markdown("Click **🚀 Run AI Strategy Boardroom** in the sidebar to audit the selected company profile.")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown("""
+        <div class="kpi-card">
+            <div class="kpi-label">Step 1 — Ingest</div>
+            <div style="font-weight:700; margin-top:6px; color:#0f172a;">Strategy, Portfolio, HR & BSC</div>
+            <p style="color:#64748b; font-size:0.88rem; margin-bottom:0;">Use a preset or replace sidebar boxes with any company's brief bullets.</p>
+        </div>
+        """, unsafe_allow_html=True)
+    with c2:
+        st.markdown("""
+        <div class="kpi-card">
+            <div class="kpi-label">Step 2 — Audit</div>
+            <div style="font-weight:700; margin-top:6px; color:#0f172a;">Multi-Framework Diagnosis</div>
+            <p style="color:#64748b; font-size:0.88rem; margin-bottom:0;">Checks BCG/GE, Porter, Schein, Execution Killers, BSC & Greenwashing.</p>
+        </div>
+        """, unsafe_allow_html=True)
+    with c3:
+        st.markdown("""
+        <div class="kpi-card">
+            <div class="kpi-label">Step 3 — Govern</div>
+            <div style="font-weight:700; margin-top:6px; color:#0f172a;">HITL Approve & Board Brief</div>
+            <p style="color:#64748b; font-size:0.88rem; margin-bottom:0;">Executives approve/escalate actions and download a board-ready brief.</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+# ---------------- RESULTS VIEW ----------------
 def render_bullets(items):
     if not items:
         st.write("None flagged.")
@@ -249,105 +423,283 @@ def render_bullets(items):
     else:
         st.write(items)
 
+def pct(v):
+    try:
+        return min(max(int(v), 0), 100)
+    except Exception:
+        return 0
+
 if "result" in st.session_state:
     d = st.session_state["result"]
-    sv = d.get("strategy_validity_score", 0)
-    ef = d.get("execution_fidelity_score", 0)
-    diag = d.get("diagnosis_quadrant", "")
+    sv = pct(d.get("strategy_validity_score", 0))
+    ef = pct(d.get("execution_fidelity_score", 0))
+    diag = d.get("diagnosis_quadrant", "Unknown")
+    actions = d.get("recommended_next_actions", [])
+    high_count = sum(1 for a in actions if str(a.get("priority","")).lower() == "high")
+    killers = d.get("culture_execution", {}).get("execution_killers", [])
+    killer_count = len(killers) if isinstance(killers, list) else (1 if killers else 0)
+
+    # Color helpers
+    sv_color = "#22c55e" if sv >= 70 else ("#f59e0b" if sv >= 50 else "#ef4444")
+    ef_color = "#22c55e" if ef >= 70 else ("#f59e0b" if ef >= 45 else "#ef4444")
+
+    if "Executing Well" in diag:
+        badge_cls = "badge-green"
+    elif "Execution Failure" in diag:
+        badge_cls = "badge-amber"
+    else:
+        badge_cls = "badge-red"
+
+    st.markdown(f"**Case Profile:** `{st.session_state.get('case_name','Custom')}` &nbsp;|&nbsp; *Generated:* {st.session_state.get('timestamp','')}")
+    st.markdown("---")
+
+    # Top KPI Cards
+    k1, k2, k3, k4 = st.columns([1.2, 1.2, 1.4, 1.0])
+    with k1:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Strategy Validity</div>
+            <div class="kpi-value">{sv}<span style="font-size:1rem;color:#64748b;">/100</span></div>
+            <div class="progress-bg"><div class="progress-fill" style="width:{sv}%; background:{sv_color};"></div></div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k2:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Execution Fidelity</div>
+            <div class="kpi-value">{ef}<span style="font-size:1rem;color:#64748b;">/100</span></div>
+            <div class="progress-bg"><div class="progress-fill" style="width:{ef}%; background:{ef_color};"></div></div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k3:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Overall Diagnosis</div>
+            <div style="margin-top:10px;"><span class="badge {badge_cls}">{diag}</span></div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k4:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Governance Flags</div>
+            <div style="font-size:0.9rem; margin-top:8px; color:#0f172a;">
+                <b>{high_count}</b> High-Priority Actions<br>
+                <b>{killer_count}</b> Execution Killers
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    # Root cause + Matrix + What-if
+    r1, r2 = st.columns([1.15, 1.0])
+    with r1:
+        st.markdown(f"""
+        <div class="info-card">
+            <div style="font-weight:800; color:#1e3a8a; margin-bottom:4px;">🧠 Root Cause Synthesis</div>
+            {d.get('summary_root_cause','')}
+        </div>
+        """, unsafe_allow_html=True)
+        st.markdown(f"""
+        <div class="info-card" style="border-left-color:#0ea5e9;">
+            <div style="font-weight:800; color:#0369a1; margin-bottom:4px;">🔮 What-If Simulation</div>
+            <b>Scenario:</b> {what_if}<br><br>
+            {d.get('what_if_simulation','')}
+        </div>
+        """, unsafe_allow_html=True)
+
+    with r2:
+        # 2x2 Quadrant matrix based on thresholds
+        exec_well = (sv >= 60 and ef >= 60)
+        exec_fail = (sv >= 60 and ef < 60)
+        wrong_str = (sv < 60 and ef >= 60)
+        crisis = (sv < 60 and ef < 60)
+
+        st.markdown("""
+        <div class="kpi-card">
+            <div class="kpi-label">2×2 Strategic Diagnostic Matrix</div>
+            <div class="matrix-grid">
+        """, unsafe_allow_html=True)
+
+        cells = [
+            ("Wrong Strategy / Hard Work Trap", "Validity <60 • Fidelity ≥60", wrong_str),
+            ("Executing Well", "Validity ≥60 • Fidelity ≥60", exec_well),
+            ("Crisis / Strategic Drift", "Validity <60 • Fidelity <60", crisis),
+            ("Execution Failure", "Validity ≥60 • Fidelity <60", exec_fail),
+        ]
+        matrix_html = '<div class="matrix-grid">'
+        for title, sub, active in cells:
+            cls = "matrix-cell active" if active else "matrix-cell"
+            marker = "✅ CURRENT QUADRANT" if active else ""
+            matrix_html += f'<div class="{cls}"><div class="matrix-title">{title}</div><div style="font-size:0.78rem;">{sub}</div><div style="margin-top:6px;font-size:0.78rem;color:#2563eb;">{marker}</div></div>'
+        matrix_html += '</div></div>'
+        st.markdown(matrix_html, unsafe_allow_html=True)
 
     st.markdown("---")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.metric("Strategy Validity", f"{sv}/100")
-        st.progress(min(max(int(sv), 0), 100) / 100.0)
-    with c2:
-        st.metric("Execution Fidelity", f"{ef}/100")
-        st.progress(min(max(int(ef), 0), 100) / 100.0)
-    with c3:
-        st.markdown("**Diagnosis**")
-        badge_class = "badge-green" if "Executing Well" in diag else ("badge-amber" if "Execution Failure" in diag else "badge-red")
-        st.markdown(f'<span class="badge {badge_class}">{diag}</span>', unsafe_allow_html=True)
 
-    st.info(f"**Root Cause Summary:** {d.get('summary_root_cause','')}")
-
+    # Detailed Tabs
     t1, t2, t3, t4, t5 = st.tabs([
-        "📊 Portfolio (BCG/GE)", "🌱 Innovation & Green", "🏢 Culture & Execution", "📈 Control & Risk", "✅ Next Actions & HITL"
+        "📊 Portfolio (BCG/GE)",
+        "🌱 Innovation & Green",
+        "🏢 Culture & Execution",
+        "📈 Control & Risk",
+        "✅ Next Actions & HITL"
     ])
 
     with t1:
-        st.subheader("Corporate Portfolio & Restructuring")
         p_data = d.get("portfolio_analysis", {})
-        st.markdown("**BCG Mapping:**")
-        render_bullets(p_data.get("bcg_mapping"))
-        st.markdown(f"**GE Zone:** {p_data.get('ge_zone','')}")
-        st.markdown(f"**Synergy / Diversification Issue:** {p_data.get('diversification_synergy_issue','')}")
-        st.success(f"**Recommended Action:** {p_data.get('recommended_corporate_action','')}")
+        st.subheader("Corporate Portfolio & Restructuring")
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**BCG Mapping:**")
+            render_bullets(p_data.get("bcg_mapping"))
+            st.markdown(f"**GE Zone:** {p_data.get('ge_zone','')}")
+        with c2:
+            st.markdown(f"**Synergy / Diversification Issue:**  \n{p_data.get('diversification_synergy_issue','')}")
+        st.markdown(f"""
+        <div class="success-card">
+            <b>Recommended Corporate Action:</b> {p_data.get('recommended_corporate_action','')}
+        </div>
+        """, unsafe_allow_html=True)
 
     with t2:
-        st.subheader("Industry, Innovation & ESG / Green Audit")
         i_data = d.get("innovation_industry", {})
-        st.markdown(f"**Industry Type:** {i_data.get('industry_type','')}")
-        st.markdown(f"**Digital Stage:** {i_data.get('digital_stage','')}")
-        st.markdown(f"**Ambidexterity Gap:** {i_data.get('ambidexterity_gap','')}")
-        st.warning(f"**Appropriability / Greenwashing Flag:** {i_data.get('appropriability_greenwashing_flag','')}")
+        st.subheader("Industry, Innovation & NRBV/Green Audit")
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown(f"**Industry Type:** {i_data.get('industry_type','')}")
+            st.markdown(f"**Digital Stage:** {i_data.get('digital_stage','')}")
+        with c2:
+            st.markdown(f"**Ambidexterity Gap:** {i_data.get('ambidexterity_gap','')}")
+        st.markdown(f"""
+        <div class="warn-card">
+            <b>⚠️ Appropriability / Greenwashing Flag:</b><br>
+            {i_data.get('appropriability_greenwashing_flag','')}
+        </div>
+        """, unsafe_allow_html=True)
 
     with t3:
-        st.subheader("Execution Killers, Culture & Knowledge Management")
         c_data = d.get("culture_execution", {})
-        st.markdown(f"**Schein Gap:** {c_data.get('schein_gap','')}")
-        st.markdown(f"**Culture Type (Cameron & Quinn):** {c_data.get('cameron_quinn_type','')}")
-        st.markdown("**Execution Killers:**")
-        render_bullets(c_data.get("execution_killers"))
-        st.markdown(f"**Tacit KM Risk:** {c_data.get('km_tacit_risk','')}")
-        st.markdown(f"**Psychological Safety / Senge:** {c_data.get('psychological_safety_senge','')}")
+        st.subheader("Execution Killers, Culture & Knowledge Management")
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown(f"**Schein Gap:** {c_data.get('schein_gap','')}")
+            st.markdown(f"**Culture Type (Cameron & Quinn):** {c_data.get('cameron_quinn_type','')}")
+        with c2:
+            st.markdown(f"**Tacit KM Risk:** {c_data.get('km_tacit_risk','')}")
+            st.markdown(f"**Psychological Safety / Senge:** {c_data.get('psychological_safety_senge','')}")
+        st.markdown("**Execution Killers Detected:**")
+        if isinstance(killers, list) and killers:
+            for k in killers:
+                st.markdown(f"""
+                <div class="warn-card" style="padding:10px 14px; margin-bottom:8px;">
+                    🚨 {k}
+                </div>
+                """, unsafe_allow_html=True)
+        else:
+            st.write(c_data.get("execution_killers", "None flagged."))
 
     with t4:
-        st.subheader("Balanced Scorecard, Variance & ERM")
         v_data = d.get("control_variance", {})
-        st.markdown("**Balanced Scorecard Gaps:**")
-        render_bullets(v_data.get("bsc_gaps"))
-        st.markdown(f"**Variance Classification:** {v_data.get('variance_classification','')}")
-        st.markdown("**ERM Risks:**")
-        render_bullets(v_data.get("erm_risks"))
-        st.info(f"**What-If Simulation:** {d.get('what_if_simulation','')}")
+        st.subheader("Balanced Scorecard, Variance & ERM")
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**Balanced Scorecard Gaps:**")
+            render_bullets(v_data.get("bsc_gaps"))
+        with c2:
+            st.markdown("**ERM Risks:**")
+            render_bullets(v_data.get("erm_risks"))
+        st.markdown(f"""
+        <div class="info-card">
+            <b>Variance Classification:</b> {v_data.get('variance_classification','')}
+        </div>
+        """, unsafe_allow_html=True)
 
     with t5:
-        st.subheader("Recommended Next Actions (Human-in-the-Loop Approval)")
-        actions = d.get("recommended_next_actions", [])
+        st.subheader("Recommended Next Actions — Human-in-the-Loop Governance")
         approved = []
-        for idx, item in enumerate(actions):
-            with st.container(border=True):
-                st.markdown(f"**{idx+1}. {item.get('action','')}**")
-                st.caption(f"Framework: {item.get('framework','')} | Priority: {item.get('priority','')}")
-                st.markdown(f"*Evidence:* {item.get('evidence','')}")
-                dec = st.radio(
-                    f"Executive Decision #{idx+1}",
-                    ["Approve", "Modify", "Escalate"],
-                    key=f"dec_{idx}",
-                    horizontal=True
-                )
-                approved.append({"action": item.get('action',''), "decision": dec})
+        if not actions:
+            st.info("No actions returned.")
+        else:
+            for idx, item in enumerate(actions):
+                pr = str(item.get("priority", "Medium"))
+                pr_cls = "badge-red" if pr.lower() == "high" else ("badge-amber" if pr.lower() == "medium" else "badge-gray")
+                fw = item.get("framework", "")
+                with st.container(border=True):
+                    col_a, col_b = st.columns([4, 1])
+                    with col_a:
+                        st.markdown(f"**{idx+1}. {item.get('action','')}**")
+                        st.caption(f"Framework: {fw} | Evidence: {item.get('evidence','')}")
+                    with col_b:
+                        st.markdown(f'<span class="badge {pr_cls}">{pr}</span>', unsafe_allow_html=True)
+                    dec = st.radio(
+                        f"Executive Decision #{idx+1}",
+                        ["Approve", "Modify", "Escalate"],
+                        key=f"dec_{idx}",
+                        horizontal=True
+                    )
+                    approved.append({
+                        "action": item.get("action", ""),
+                        "priority": pr,
+                        "framework": fw,
+                        "evidence": item.get("evidence", ""),
+                        "decision": dec
+                    })
 
         st.markdown("---")
-        if st.button("📄 Generate Board Executive Brief", use_container_width=True):
+        if st.button("📄 Generate Board Executive Brief", type="primary", use_container_width=True):
             brief = f"""# StratAlign AI — Board Executive Brief
 
-**Strategy Validity:** {sv}/100  
-**Execution Fidelity:** {ef}/100  
-**Diagnosis:** {diag}  
+**Date:** {st.session_state.get('timestamp','')}  
+**Case Profile:** {st.session_state.get('case_name','Custom')}  
 
-**Root Cause:**  
+## Diagnostic Summary
+- **Strategy Validity:** {sv}/100
+- **Execution Fidelity:** {ef}/100
+- **Overall Diagnosis:** {diag}
+- **Scenario Simulated:** {what_if}
+
+## Root Cause
 {d.get('summary_root_cause','')}
 
-## Approved & Escalated Actions
+## Portfolio & Corporate Strategy
+- **BCG Mapping:** {', '.join(p_data.get('bcg_mapping', [])) if isinstance(p_data.get('bcg_mapping'), list) else p_data.get('bcg_mapping','')}
+- **GE Zone:** {p_data.get('ge_zone','')}
+- **Synergy Issue:** {p_data.get('diversification_synergy_issue','')}
+- **Recommended Action:** {p_data.get('recommended_corporate_action','')}
+
+## Innovation & ESG
+- **Industry / Digital Stage:** {i_data.get('industry_type','')} / {i_data.get('digital_stage','')}
+- **Ambidexterity Gap:** {i_data.get('ambidexterity_gap','')}
+- **Greenwashing / Appropriability Flag:** {i_data.get('appropriability_greenwashing_flag','')}
+
+## Culture & Execution
+- **Schein Gap:** {c_data.get('schein_gap','')}
+- **Culture Type:** {c_data.get('cameron_quinn_type','')}
+- **Execution Killers:** {', '.join(killers) if isinstance(killers, list) else killers}
+- **Tacit KM Risk:** {c_data.get('km_tacit_risk','')}
+- **Psychological Safety / Senge:** {c_data.get('psychological_safety_senge','')}
+
+## Control & Risk
+- **Variance Classification:** {v_data.get('variance_classification','')}
+- **BSC Gaps:** {', '.join(v_data.get('bsc_gaps', [])) if isinstance(v_data.get('bsc_gaps'), list) else v_data.get('bsc_gaps','')}
+- **ERM Risks:** {', '.join(v_data.get('erm_risks', [])) if isinstance(v_data.get('erm_risks'), list) else v_data.get('erm_risks','')}
+
+## What-If Simulation
+{d.get('what_if_simulation','')}
+
+## Governance Decisions & Action Plan
 """
             for x in approved:
-                brief += f"- [{x['decision']}] {x['action']}\n"
-            brief += f"\n## What-If Simulation\n{d.get('what_if_simulation','')}\n"
-            st.text_area("Board Brief Preview", brief, height=250)
+                brief += f"- **[{x['decision']}]** ({x['priority']}) {x['action']} — *{x['framework']}*\n  - Evidence: {x['evidence']}\n"
+
+            brief += "\n---\n*Generated by StratAlign AI — Human-in-the-Loop Strategy Governance*"
+            st.text_area("Board Brief Preview", brief, height=280)
             st.download_button(
                 label="⬇️ Download Board Brief (.md)",
                 data=brief,
                 file_name="StratAlign_Board_Brief.md",
-                mime="text/markdown"
+                mime="text/markdown",
+                use_container_width=True
             )
+
+st.markdown("---")
+st.caption("StratAlign AI • Multi-Agent Corporate Strategy & Alignment Auditor • Sample profiles are illustrative.")
